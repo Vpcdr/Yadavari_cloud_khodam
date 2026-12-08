@@ -11,6 +11,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;900&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.0/firebase-app-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.0/firebase-auth-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.0/firebase-firestore-compat.min.js"></script>
 <style>
 :root{
   --bg:#070b16; --bg2:#0d1430; --surface:#121a38; --surface2:#1a2550;
@@ -117,6 +120,7 @@ html[data-theme="daylight"]{--bg:#f4f6fb;--bg2:#e9edf7;--surface:#ffffff;--surfa
   transition:transform .1s ease;
 }
 .menuTile:active .circle{transform:translateY(3px); box-shadow:0 0 10px var(--neon), inset 0 2px 5px rgba(255,255,255,.1), inset 0 -2px 6px rgba(0,0,0,.4);}
+.menuTile:nth-child(7):nth-last-child(1){ grid-column:2; }
 .menuTile span:last-child{font-size:12.5px; color:var(--muted);}
 textarea{width:100%; padding:12px 14px; border-radius:14px; border:1px solid #28315c; background:linear-gradient(160deg,var(--bg2),var(--surface)); color:var(--text); outline:none; min-height:64px; font-family:var(--font); resize:vertical; box-shadow:inset 0 2px 6px rgba(0,0,0,.45);}
 textarea:focus{border-color:var(--neon); box-shadow:inset 0 2px 6px rgba(0,0,0,.45), 0 0 0 2px var(--neon);}
@@ -309,6 +313,28 @@ textarea:focus{border-color:var(--neon); box-shadow:inset 0 2px 6px rgba(0,0,0,.
           <p style="color:var(--muted);font-size:12px;">ارسال خودکار از همین صفحه به‌دلیل محدودیت امنیتی شبکه در نسخهٔ منتشرشده ممکن نیست. فایل پشتیبان را دانلود کن و در تلگرام برای بات یا چت خودت ارسال کن.</p>
         </div>
       </div>
+      <div class="card">
+        <b>☁️ همگام‌سازی ابری (Firebase)</b>
+        <p style="color:var(--muted);font-size:12px;">برای همگام‌سازی خودکار بین گوشی و کامپیوتر، یک پروژهٔ رایگان Firebase بساز و پیکربندی‌اش را اینجا بچسبون.</p>
+        <label>پیکربندی Firebase (JSON)</label>
+        <textarea id="fbConfigInput" placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}'></textarea>
+        <button type="button" class="btn" id="fbSaveConfigBtn" style="width:100%;margin-top:8px;">ذخیره پیکربندی</button>
+        <div id="fbConfigResult" style="margin-top:8px;font-size:12px;"></div>
+        <div id="fbAuthBox" class="hidden" style="margin-top:14px;">
+          <p id="fbStatusText" style="font-size:13px;"></p>
+          <label>ایمیل</label>
+          <input id="fbEmail" type="email">
+          <label>رمز عبور</label>
+          <input id="fbPassword" type="password">
+          <div class="row" style="margin-top:10px;">
+            <button type="button" class="btn primary" id="fbSignupBtn" style="flex:1;">ساخت حساب</button>
+            <button type="button" class="btn" id="fbLoginBtn" style="flex:1;">ورود</button>
+          </div>
+          <button type="button" class="btn" id="fbSyncNowBtn" style="width:100%;margin-top:10px;">همگام‌سازی الان</button>
+          <button type="button" class="btn danger hidden" id="fbLogoutBtn" style="width:100%;margin-top:10px;">خروج از حساب ابری</button>
+          <div id="fbAuthResult" style="margin-top:8px;font-size:12px;"></div>
+        </div>
+      </div>
     </div>
 
     <div id="tab-license" class="tab hidden">
@@ -335,14 +361,17 @@ textarea:focus{border-color:var(--neon); box-shadow:inset 0 2px 6px rgba(0,0,0,.
     <h3>جزئیات یادآوری</h3>
     <div id="detailBody"></div>
     <div class="row">
-      <button class="btn primary" id="editBtn">ویرایش</button>
-      <button class="btn danger" id="deleteBtn">حذف</button>
-      <button class="btn" id="copyBtn">کپی متن</button>
-      <button class="btn" id="downloadBtn">دانلود متن</button>
-      <button class="btn" id="sendImageBtn">دانلود عکس</button>
-      <button class="btn" id="sendPdfBtn">دانلود PDF</button>
-      <button class="btn" id="closeDetailBtn">بستن</button>
+      <button class="btn primary" id="editBtn" style="flex:1;">ویرایش</button>
+      <button class="btn danger" id="deleteBtn" style="flex:1;">حذف</button>
     </div>
+    <label style="margin-top:14px;margin-bottom:6px;">اشتراک‌گذاری</label>
+    <div class="row">
+      <button class="btn" id="copyBtn">کپی متن</button>
+      <button class="btn" id="downloadBtn">متن</button>
+      <button class="btn" id="sendImageBtn">عکس</button>
+      <button class="btn" id="sendPdfBtn">PDF</button>
+    </div>
+    <button class="btn" id="closeDetailBtn" style="width:100%;margin-top:14px;">بستن</button>
   </div>
 </div>
 
@@ -509,6 +538,7 @@ textarea:focus{border-color:var(--neon); box-shadow:inset 0 2px 6px rgba(0,0,0,.
     });
   });
   document.getElementById("exitBtn").addEventListener("click", function(){
+    if(typeof fbUser!=="undefined" && fbUser) pushToCloud();
     document.getElementById("app").classList.add("hidden");
     document.getElementById("splash").classList.remove("hidden");
   });
@@ -724,7 +754,8 @@ textarea:focus{border-color:var(--neon); box-shadow:inset 0 2px 6px rgba(0,0,0,.
       var target=new Date(g[0],g[1]-1,g[2],parseInt(tp[0],10)||0,parseInt(tp[1],10)||0,0);
       var remindAt=new Date(target.getTime() - (parseInt(r.remind,10)||0)*60000);
       if(now>=remindAt && r.notifiedKey!==r.dateKey){
-        notify("یادآوری: "+r.title, TYPE_LABELS[r.type]+" • "+r.dateDisplay+(r.time?" "+r.time:""));
+        var tooOld = (now.getTime()-remindAt.getTime()) > 24*60*60*1000;
+        if(!tooOld){ notify("یادآوری: "+r.title, TYPE_LABELS[r.type]+" • "+r.dateDisplay+(r.time?" "+r.time:"")); }
         r.notifiedKey=r.dateKey; changed=true;
       }
       if(now>target && r.repeat && r.repeat!=="none"){
@@ -974,6 +1005,86 @@ textarea:focus{border-color:var(--neon); box-shadow:inset 0 2px 6px rgba(0,0,0,.
     doc.addImage(c.toDataURL("image/png"),"PNG",0,0,c.width,c.height);
     doc.save(r.title+".pdf");
   });
+
+  // ---- cloud sync (Firebase, optional — configured by the developer in the Backup tab) ----
+  var fbApp=null, fbAuthSvc=null, fbDb=null, fbUser=null, fbUnsub=null;
+  function fbDocRef(){ return fbDb.collection("yadavari").doc(fbUser.uid); }
+  function gatherCloudState(){
+    return { reminders:reminders, nextNum:nextNum, profile:profile, theme:currentTheme,
+      name:store.get("yd_name",""), playlists:playlists, license:store.get("yd_license",null), updatedAt:Date.now() };
+  }
+  function pushToCloud(){
+    if(!fbUser||!fbDb) return;
+    fbDocRef().set(gatherCloudState()).catch(function(){});
+  }
+  function applyCloudState(data){
+    if(!data) return;
+    reminders=data.reminders||[]; nextNum=data.nextNum||1; profile=data.profile||{};
+    currentTheme=data.theme||"neon"; playlists=data.playlists||[];
+    store.set("yd_reminders",reminders); store.set("yd_nextnum",nextNum); store.set("yd_profile",profile);
+    store.set("yd_theme",currentTheme); store.set("yd_playlists",playlists); store.set("yd_name",data.name||"");
+    if(data.license){ store.set("yd_license", data.license); }
+    applyTheme(currentTheme); fillProfileForm(); renderSocialList(); renderList(); renderPlaylists();
+  }
+  function startCloudSync(){
+    fbDocRef().get().then(function(doc){
+      if(doc.exists) applyCloudState(doc.data()); else pushToCloud();
+    }).catch(function(){});
+    if(fbUnsub) fbUnsub();
+    fbUnsub = fbDocRef().onSnapshot(function(doc){ if(doc.exists) applyCloudState(doc.data()); });
+  }
+  function initFirebaseFromConfig(cfgStr){
+    try{
+      var cfg=JSON.parse(cfgStr);
+      fbApp=firebase.initializeApp(cfg);
+      fbAuthSvc=firebase.auth(); fbDb=firebase.firestore();
+      fbAuthSvc.onAuthStateChanged(function(u){
+        fbUser=u;
+        document.getElementById("fbAuthBox").classList.remove("hidden");
+        var st=document.getElementById("fbStatusText");
+        var logoutBtn=document.getElementById("fbLogoutBtn");
+        if(u){ st.textContent="وارد شده به‌عنوان: "+u.email; logoutBtn.classList.remove("hidden"); startCloudSync(); }
+        else { st.textContent="وارد نشده‌ای"; logoutBtn.classList.add("hidden"); if(fbUnsub){ fbUnsub(); fbUnsub=null; } }
+      });
+      return true;
+    }catch(e){ return false; }
+  }
+  document.getElementById("fbSaveConfigBtn").addEventListener("click", function(){
+    var raw=document.getElementById("fbConfigInput").value.trim();
+    var res=document.getElementById("fbConfigResult");
+    if(!raw){ res.style.color="var(--danger)"; res.textContent="پیکربندی را وارد کن"; return; }
+    store.set("yd_firebase_config", raw);
+    if(fbApp){ res.style.color="var(--ok)"; res.textContent="ذخیره شد — برای اعمال، صفحه را رفرش کن"; return; }
+    if(initFirebaseFromConfig(raw)){ res.style.color="var(--ok)"; res.textContent="ذخیره و متصل شد"; }
+    else { res.style.color="var(--danger)"; res.textContent="JSON نامعتبر است"; }
+  });
+  document.getElementById("fbSignupBtn").addEventListener("click", function(){
+    if(!fbAuthSvc) return;
+    var email=document.getElementById("fbEmail").value.trim(), pass=document.getElementById("fbPassword").value;
+    fbAuthSvc.createUserWithEmailAndPassword(email, pass).then(function(){
+      document.getElementById("fbAuthResult").style.color="var(--ok)";
+      document.getElementById("fbAuthResult").textContent="حساب ساخته شد و وارد شدی";
+    }).catch(function(err){
+      document.getElementById("fbAuthResult").style.color="var(--danger)";
+      document.getElementById("fbAuthResult").textContent=err.message;
+    });
+  });
+  document.getElementById("fbLoginBtn").addEventListener("click", function(){
+    if(!fbAuthSvc) return;
+    var email=document.getElementById("fbEmail").value.trim(), pass=document.getElementById("fbPassword").value;
+    fbAuthSvc.signInWithEmailAndPassword(email, pass).catch(function(err){
+      document.getElementById("fbAuthResult").style.color="var(--danger)";
+      document.getElementById("fbAuthResult").textContent=err.message;
+    });
+  });
+  document.getElementById("fbLogoutBtn").addEventListener("click", function(){ if(fbAuthSvc) fbAuthSvc.signOut(); });
+  document.getElementById("fbSyncNowBtn").addEventListener("click", function(){
+    if(!fbUser){ toast("اول وارد حساب شو"); return; }
+    pushToCloud(); toast("همگام‌سازی شد");
+  });
+  var savedFbConfig=store.get("yd_firebase_config","");
+  if(savedFbConfig){ document.getElementById("fbConfigInput").value=savedFbConfig; initFirebaseFromConfig(savedFbConfig); }
+  setInterval(function(){ if(fbUser) pushToCloud(); }, 15000);
 
   renderList();
   checkAlarms();
